@@ -8,7 +8,8 @@ section .data
     filename db "./day1/input.txt", 0
     format db "Value: %lld, Amount after increment: %lld", 10, 0
     format_sorted db "Most common value: %lld, amount: %lld", 10, 0
-    format_result db "Result: %lld", 10, 0
+    format_result_1 db "Result 1: %lld", 10, 0
+    format_result_2 db "Result 2: %lld", 10, 0
     mode db "r", 0
 
 section .bss
@@ -66,10 +67,17 @@ main:
     lea r12, [rel sorted_ids_buffer]
     lea r13, [rel amount_buffer]
 
+    mov r14, 0 ; amount of zeros
     ; initialise ids
-    mov r8, 0
+    mov r8, 0 ; i
 .init_sorted:
     mov qword [r12 + r8 * 8], r8
+
+    mov rax, [r13 + r8 * 8]
+    cmp rax, 0
+    jne .end_init_sort
+    add r14, 1
+.end_init_sort:
     add r8, 1
     cmp r8, 1000
     jne .init_sorted
@@ -109,7 +117,20 @@ main:
     imul r8, [r12 + 1 * 8]
     imul r8, [r12 + 2 * 8]
 
-    lea rdi, [rel format_result]
+    lea rdi, [rel format_result_1]
+    mov rsi, r8
+    xor eax, eax
+    call printf
+
+    mov rax, 999
+    sub rax, r14
+    mov r8, [r12 + rax * 8]
+    sub rax, 1
+    imul r8, [r12 + rax * 8]
+    sub rax, 1
+    imul r8, [r12 + rax * 8]
+
+    lea rdi, [rel format_result_2]
     mov rsi, r8
     xor eax, eax
     call printf
