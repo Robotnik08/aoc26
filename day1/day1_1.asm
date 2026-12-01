@@ -53,12 +53,12 @@ main:
     lea r8, [rel amount_buffer]
     add qword [r8 + rax * 8], 1
 
-    lea rdi, [rel format]
-    mov rsi, rax
-    lea rdx, [rel amount_buffer]
-    mov rdx, [rdx + rax * 8]
-    xor eax, eax
-    call printf
+    ; lea rdi, [rel format]
+    ; mov rsi, rax
+    ; lea rdx, [rel amount_buffer]
+    ; mov rdx, [rdx + rax * 8]
+    ; xor eax, eax
+    ; call printf
 
     jmp .read_loop
 
@@ -99,11 +99,11 @@ main:
     cmp r8, 0
     jne .unsorted
     
-    lea rdi, [rel format_sorted]
-    mov rsi, [r12]
-    mov rdx, [r13 + rsi * 8]
-    xor eax, eax
-    call printf
+    ; lea rdi, [rel format_sorted]
+    ; mov rsi, [r12]
+    ; mov rdx, [r13 + rsi * 8]
+    ; xor eax, eax
+    ; call printf
 
     mov r8, [r12]
     imul r8, [r12 + 1 * 8]
