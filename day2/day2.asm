@@ -176,5 +176,3 @@ find_next_walk_cycle:
     mov rax, [rsp]
     add rsp, 8
     ret
-
-    ret

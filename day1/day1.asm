@@ -37,6 +37,7 @@ main:
     ; rbx is FILE*
     push rbx
     mov rbx, rax
+    sub rsp, 8
 
 .read_loop:
     ; fgets
