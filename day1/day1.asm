@@ -4,6 +4,8 @@ extern printf
 extern atoll
 extern fclose
 
+section .note.GNU-stack noalloc noexec nowrite progbits
+
 section .data
     filename db "./day1/input.txt", 0
     format db "Value: %lld, Amount after increment: %lld", 10, 0
@@ -45,7 +47,7 @@ main:
 
     ; last line
     test rax, rax
-    jz .done
+    jz .done_read
 
     lea rdi, [rel input_buffer]
     call atoll
@@ -63,7 +65,7 @@ main:
 
     jmp .read_loop
 
-.done:
+.done_read:
     lea r12, [rel sorted_ids_buffer]
     lea r13, [rel amount_buffer]
 
