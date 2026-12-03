@@ -2,8 +2,15 @@
 
 set -e
 
+DEBUG=0
+
+if [[ "$1" == "-d" || "$1" == "--debug" ]]; then
+    DEBUG=1
+    shift
+fi
+
 if [ $# -ne 1 ]; then
-    echo "Usage: $0 <file.asm>"
+    echo "Usage: $0 [-d|--debug] <file.asm>"
     exit 1
 fi
 
@@ -22,6 +29,11 @@ nasm -f elf64 -g -F dwarf "$ASM_FILE" -o "$OBJ_FILE"
 
 echo "[+] Linking with libc..."
 gcc -no-pie "$OBJ_FILE" -o "$EXEC_FILE"
+
+if [[ "$DEBUG" -eq 1 ]]; then
+    echo "[+] Starting GDB..."
+    exec gdb -tui "./$EXEC_FILE"
+fi
 
 echo "[+] Running $EXEC_FILE..."
 echo "-------------------------"
