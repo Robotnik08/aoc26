@@ -20,6 +20,9 @@ section .data
 %define connection_size 40
 %define connection_amount 2048
 
+%define target_light 2026
+; %define target_light 7
+
 section .bss
     input_buffer resb 256
     connections resb connection_size * connection_amount
@@ -113,8 +116,8 @@ main:
     jmp .read_loop
 
 .done_read:
-    ; mov rsi, 3
     ; mov rdi, 2
+    ; mov rsi, 3
     ; call distance_from
 
     ; lea rdi, [rel format_number]
@@ -158,8 +161,8 @@ main:
     mov r10, 0 ; current_distance
 
 .for_each_corner:
-    mov rsi, r8
     mov rdi, qword [corners + r9 * 8]
+    mov rsi, r8
     call distance_from
 
     cmp rax, -1
@@ -190,6 +193,79 @@ main:
     mov rsi, r8
     xor eax, eax
     call printf
+
+; part 2
+
+;; manually look in desmos, 
+;; only info you need to triangulate it to two points is position of 1, 2, 3 and center, we can get possible center coords relative to 1 2 and 3
+;; after that, compare center to 2026, only 2 possible coords will remain
+
+    mov rdi, target_light
+    mov rsi, 1
+    call distance_from
+    
+    lea rdi, [rel format_number]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+    
+    mov rdi, target_light
+    mov rsi, 2
+    call distance_from
+    
+    lea rdi, [rel format_number]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+
+    mov rdi, target_light
+    mov rsi, 3
+    call distance_from
+    
+    lea rdi, [rel format_number]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+
+    
+
+    mov rdi, 1480
+    mov rsi, 1
+    call distance_from
+    
+    lea rdi, [rel format_number]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+    
+    mov rdi, 1480
+    mov rsi, 2
+    call distance_from
+    
+    lea rdi, [rel format_number]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+
+    mov rdi, 1480
+    mov rsi, 3
+    call distance_from
+    
+    lea rdi, [rel format_number]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+
+    
+    mov rdi, 1480
+    mov rsi, target_light
+    call distance_from
+    
+    lea rdi, [rel format_number]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+    
     
 .cleanup:
     mov rdi, rbx
@@ -208,8 +284,8 @@ main:
     pop rbp
     ret
 
-; rsi: numA
 ; rdi: numB
+; rsi: numA
 push_number_connection:
     lea rcx, [rel connections]
 
@@ -240,39 +316,8 @@ push_number_connection:
 
     ret
 
-; rsi: numA
 ; rdi: numB
-; rax: 1 if connection 0 otherwise
-get_if_connected:
-    lea rcx, [rel connections]
-
-    mov r10, rsi
-    imul r10, connection_size
-
-    mov r11, qword [rcx + r10]
-
-    add r10, 8
-
-    mov r9, 0
-
-.find_connection_loop:
-    cmp rdi, qword [rcx + r10]
-    je .found_match
-    
-    add r10, 8
-    inc r9
-    cmp r9, r11
-    jl .find_connection_loop
-
-    xor rax, rax
-    ret
-
-.found_match:
-    mov rax, 1
-    ret
-
 ; rsi: numA
-; rdi: numB
 ; rax: distance
 distance_from:
     push rdi
