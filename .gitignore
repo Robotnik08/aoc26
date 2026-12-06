@@ -1,2 +1,4 @@
 *.o
 input.*
+.vscode
+test.*
