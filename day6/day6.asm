@@ -329,7 +329,7 @@ distance_from:
 
     pop rdi
 
-    mov qword [distances + rsi * 8], 0
+    mov qword [rel distances + rsi * 8], 0
 
     push r8
     push r9
@@ -342,7 +342,7 @@ distance_from:
     mov r9, 0 ; q tail
 
     ; enqueue rsi
-    mov [queue + r9 * 8], rsi
+    mov [rel queue + r9 * 8], rsi
     inc r9
 
 .while_queue_full:
@@ -350,7 +350,7 @@ distance_from:
     je .no_path
 
     ; dequeue to r10
-    mov r10, [queue + r8 * 8]
+    mov r10, [rel queue + r8 * 8]
     inc r8
 
     mov rdx, 0 ; i
@@ -358,31 +358,31 @@ distance_from:
 .for_each_connection:
     push r10
     imul r10, connection_size
-    mov r11, qword [connections + r10 + rdx * 8 + 8]
+    mov r11, qword [rel connections + r10 + rdx * 8 + 8]
     pop r10
 
-    cmp byte [visited + r11], 1
+    cmp byte [rel visited + r11], 1
     je .continue_for_each_connection
-    mov byte [visited + r11], 1
+    mov byte [rel visited + r11], 1
 
     ; set distance
-    mov rcx, [distances + r10 * 8]
+    mov rcx, [rel distances + r10 * 8]
     inc rcx
-    mov [distances + r11 * 8], rcx
+    mov [rel distances + r11 * 8], rcx
 
     cmp r11, rdi
     je .found_path
 
 
     ; enqueue r11
-    mov [queue + r9 * 8], r11
+    mov [rel queue + r9 * 8], r11
     inc r9
 
 .continue_for_each_connection:
     inc rdx
     push r10
     imul r10, connection_size
-    cmp rdx, qword [connections + r10]
+    cmp rdx, qword [rel connections + r10]
     pop r10
     jl .for_each_connection
 
