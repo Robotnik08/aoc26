@@ -16,9 +16,19 @@ section .data
     format_part_2 db "Part 2: %lld", 10, 0
     mode db "r", 0
 
-; %define GRID_SIZE 140
+    x_dir dq 0, 1, 0, 0-1
+    y_dir dq -1, 0, 1, 0
+
+    head_x dq 0
+    head_y dq 0
+    start_x dq 0
+    start_y dq 0
+
+    seen_stamp dq 0
+
+%define GRID_SIZE 140
 ; %define GRID_SIZE 10
-%define GRID_SIZE 6
+; %define GRID_SIZE 6
 
 %define up_mask 0b0001
 %define right_mask 0b0010
@@ -44,6 +54,11 @@ section .data
 section .bss
     input_buffer resb 256
     grid resb GRID_SIZE * GRID_SIZE
+    visited resb GRID_SIZE * GRID_SIZE
+    queue_x resb GRID_SIZE * GRID_SIZE
+    queue_y resb GRID_SIZE * GRID_SIZE
+    direction_stack resb GRID_SIZE * GRID_SIZE
+    seen resq GRID_SIZE * GRID_SIZE
 
 section .text
     global main
@@ -159,6 +174,18 @@ main:
     xor rax, rax
     call printf
 
+    call find_loop
+    
+    ; call print_grid
+
+    call count_score
+
+    lea rdi, [rel format_part_2]
+    mov rsi, rax
+    xor rax, rax
+    call printf
+
+
 .cleanup:
     mov rdi, rbx
     call fclose
@@ -199,82 +226,34 @@ deduce_shapes:
     mov r10, 0b0000 ; available
     mov r11, 0b0000 ; forced
 
-    ; up
+    mov rcx, 0 ; dir
+
+.for_dir:
     mov rdi, r9
+    add rdi, [rel x_dir + rcx * 8]
     mov rsi, r8
-    sub rsi, 1
+    add rsi, [rel y_dir + rcx * 8]
+
     call get_from_grid
 
-    mov rcx, rax
-    and rcx, down_mask
-    cmp rcx, 0
-    je .skip_up
+    mov rdx, rcx
+    xor rdx, 2 ; reverse dir
 
-    or r10, up_mask
+    bt rax, rdx
+    jnc .continue_for_dir
 
-    cmp rax, damaged_shape
-    je .skip_up
-    
-    or r11, up_mask
-
-.skip_up:
-    ; down
-    mov rdi, r9
-    mov rsi, r8
-    add rsi, 1
-    call get_from_grid
-
-    mov rcx, rax
-    and rcx, up_mask
-    cmp rcx, 0
-    je .skip_down
-
-    or r10, down_mask
+    bts r10, rcx
 
     cmp rax, damaged_shape
-    je .skip_down
-    
-    or r11, down_mask
+    je .continue_for_dir
 
-.skip_down:
-    ; right
-    mov rdi, r9
-    add rdi, 1
-    mov rsi, r8
-    call get_from_grid
+    bts r11, rcx
 
-    mov rcx, rax
-    and rcx, left_mask
-    cmp rcx, 0
-    je .skip_right
+.continue_for_dir:
+    inc rcx
+    cmp rcx, 4
+    jl .for_dir
 
-    or r10, right_mask
-
-    cmp rax, damaged_shape
-    je .skip_right
-    
-    or r11, right_mask
-
-.skip_right:
-    ; left
-    mov rdi, r9
-    sub rdi, 1
-    mov rsi, r8
-    call get_from_grid
-
-    mov rcx, rax
-    and rcx, right_mask
-    cmp rcx, 0
-    je .skip_left
-
-    or r10, left_mask
-
-    cmp rax, damaged_shape
-    je .skip_left
-    
-    or r11, left_mask
-
-.skip_left:
     cmp r10, shape_L
     je .deduction_available
     cmp r10, shape_F
@@ -452,6 +431,483 @@ count_score:
     cmp rsi, GRID_SIZE
     jl .for_row
 
+    ret
+
+
+; rdi: x
+; rsi: y
+; rdx: direction
+; rax: 0 or 1
+can_link:
+    push rdi
+    push rsi
+    push rdx
+
+    call get_from_grid
+
+    bt rax, rdx
+    jnc .return_false
+
+    add rdi, [rel x_dir + rdx * 8]
+    add rsi, [rel y_dir + rdx * 8]
+    call get_from_grid
+
+    xor rdx, 2 ; reverse direction
+    bt rax, rdx
+    jnc .return_false
+
+    mov rax, 1
+
+    pop rdx
+    pop rsi
+    pop rdi
+
+    ret
+
+.return_false:
+    xor rax, rax
+    
+    pop rdx
+    pop rsi
+    pop rdi
+
+    ret
+
+
+find_loop:
+    mov r12, 0 ; total traces
+    mov r13, 0 ; depth
+    mov r14, 0 ; next direction
+    mov r15, 2 ; side it came from
+
+    mov r8, 0 ; x
+
+.for_count_x:
+    mov r9, 0 ; y
+
+.for_count_y:
+    mov rdi, r8
+    mov rsi, r9
+    call get_from_grid
+
+    cmp rax, obstruction
+    je .continue_for_count_y
+
+    inc r12
+
+.continue_for_count_y:
+    inc r9
+    cmp r9, GRID_SIZE
+    jl .for_count_y
+
+    inc r8
+    cmp r8, GRID_SIZE
+    jl .for_count_x
+
+
+    mov byte [rel visited], 1
+
+.walk_loop:
+    cmp r14, 4
+    jne .next_direction
+    
+.step_back:
+    mov rcx, [rel head_y]
+    imul rcx, GRID_SIZE
+    add rcx, [rel head_x]
+    mov byte [rel visited + rcx], 0
+
+    dec r13
+    movzx r14, byte [rel direction_stack + r13]
+
+    dec r14
+    mov rcx, [rel x_dir + r14 * 8]
+    sub [rel head_x], rcx
+    mov rcx, [rel y_dir + r14 * 8]
+    sub [rel head_y], rcx
+    inc r14
+
+    mov r15, 2
+
+    cmp r13, 0
+    je .depth_0
+
+    dec r13
+
+    movzx r15, byte [rel direction_stack + r13]
+    sub r15, 1
+    xor r15, 2
+
+    inc r13
+
+.depth_0:
+    jmp .walk_loop
+
+.next_direction:
+    mov r11, r14 ; current direction
+    inc r14
+
+    cmp r11, r15
+    je .walk_loop
+
+    mov rdi, [rel head_x]
+    mov rsi, [rel head_y]
+    call get_from_grid
+
+    bt rax, r11
+    jnc .walk_loop
+
+
+    mov rdi, [rel head_x]
+    add rdi, [rel x_dir + r11 * 8]
+    mov rsi, [rel head_y]
+    add rsi, [rel y_dir + r11 * 8]
+    call get_from_grid
+
+    mov rcx, r11
+    xor rcx, 2
+    bt rax, rcx
+    jnc .walk_loop
+
+    mov rcx, rsi
+    imul rcx, GRID_SIZE
+    add rcx, rdi
+
+    cmp byte [rel visited + rcx], 0
+    je .not_visited
+
+    cmp rdi, 0 ; x 0
+    jne .walk_loop
+    cmp rsi, 0 ; y 0
+    jne .walk_loop
+    cmp r11, 0 ; up
+    jne .walk_loop
+
+    mov rcx, r13
+    inc rcx
+    
+    cmp rcx, r12
+    jne .walk_loop
+
+    jmp .exit_loop
+    
+.not_visited:
+
+    mov byte [rel direction_stack + r13], r14b
+    inc r13
+
+    mov [rel head_x], rdi
+    mov [rel head_y], rsi
+
+    mov rcx, rsi
+    imul rcx, GRID_SIZE
+    add rcx, rdi
+
+    mov byte [rel visited + rcx], 1
+
+    mov r14, 0
+
+    mov r15, r11
+    xor r15, 2
+
+    ; pruning
+    sub rdi, [rel x_dir + r11 * 8]
+    sub rsi, [rel y_dir + r11 * 8]
+    call check_blocked_neighbours
+
+    cmp rax, 1
+    je .step_back
+
+    call head_next_to_unconnectable
+    cmp rax, 1
+    jne .walk_loop
+
+    mov rdi, r12
+    sub rdi, r13
+    sub rdi, 1
+    call rest_connected
+    cmp rax, 1
+    jne .step_back
+
+
+    jmp .walk_loop
+
+.exit_loop:
+    mov r8, 0 ; x
+    mov r9, 0 ; y
+    mov r10, 2 ; direction
+
+    mov r11, 0 ; i
+
+.for_depth:
+    movzx rcx, byte [rel direction_stack + r11]
+    dec rcx
+
+    mov rax, r9
+    imul rax, GRID_SIZE
+    add rax, r8
+
+    xor rdi, rdi
+    bts rdi, r10
+    bts rdi, rcx
+    mov byte [rel grid + rax], dil
+
+    add r8, [rel x_dir + rcx * 8]
+    add r9, [rel y_dir + rcx * 8]
+    
+    mov r10, rcx
+    xor r10, 2
+
+    inc r11
+    cmp r11, r13
+    jl .for_depth
+
+    mov rax, r9
+    imul rax, GRID_SIZE
+    add rax, r8
+
+    xor rdi, rdi
+    bts rdi, r10
+    bts rdi, 0
+    mov byte [rel grid + rax], dil
+
+    ret
+
+; rdi: x
+; rsi: y
+; rax: 0 or 1
+check_blocked_neighbours:
+    mov r8, 0 ; direction
+
+.for_direction:
+    push rdi
+    push rsi
+
+    add rdi, [rel x_dir + r8 * 8]
+    add rsi, [rel y_dir + r8 * 8]
+    
+    mov rcx, rsi
+    imul rcx, GRID_SIZE
+    add rcx, rdi
+    cmp byte [rel visited + rcx], 0
+    jne .continue_for_direction
+ 
+    call get_from_grid
+    cmp rax, obstruction
+    je .continue_for_direction
+
+    xor rdx, rdx ; available directions
+
+    mov r9, 0 ; inner direction
+
+.for_inner_direction:
+    push rdi
+    push rsi
+
+    add rdi, [rel x_dir + r9 * 8]
+    add rsi, [rel y_dir + r9 * 8]
+    call get_from_grid
+
+    cmp rax, obstruction
+    je .continue_for_inner_direction
+    
+    mov rcx, r9
+    xor rcx, 2
+    bt rax, rcx
+    jnc .continue_for_inner_direction
+
+    mov rcx, rsi
+    imul rcx, GRID_SIZE
+    add rcx, rdi
+    cmp byte [rel visited + rcx], 1
+    jne .continue_usable
+
+    cmp rdi, [rel head_x]
+    jne .check_start
+    cmp rsi, [rel head_y]
+    je .continue_usable
+
+.check_start:
+    cmp rdi, 0
+    jne .continue_for_inner_direction
+    cmp rsi, 0
+    je .continue_usable
+
+    jmp .continue_for_inner_direction
+
+.continue_usable:
+    bts rdx, r9
+
+.continue_for_inner_direction:
+    pop rsi
+    pop rdi
+
+    inc r9
+    cmp r9, 4
+    jl .for_inner_direction
+
+    call get_from_grid
+
+    and rdx, rax
+
+    popcnt rax, rdx
+    cmp rax, 2
+    jge .continue_for_direction
+
+    pop rsi
+    pop rdi
+
+    mov rax, 1
+    ret
+
+.continue_for_direction:
+    pop rsi
+    pop rdi
+
+    inc r8
+    cmp r8, 4
+    jl .for_direction
+
+    xor rax, rax
+    ret
+
+
+head_next_to_unconnectable:
+    mov r8, 0 ; direction
+
+.for_direction:
+    cmp r8, r15
+    je .continue_for_direction
+
+    mov rdi, [rel head_x]
+    mov rsi, [rel head_y]
+    mov rdx, r8
+    call can_link
+
+    cmp rax, 0
+    je .return_1
+
+    mov rax, [rel head_y]
+    add rax, [rel y_dir + r8 * 8]
+    imul rax, GRID_SIZE
+    add rax, [rel head_x]
+    add rax, [rel x_dir + r8 * 8]
+
+    cmp byte [rel visited + rax], 1
+    je .return_1
+
+
+.continue_for_direction:
+    inc r8
+    cmp r8, 4
+    jl .for_direction
+
+    xor rax, rax
+    ret
+
+.return_1:
+    mov rax, 1
+    ret
+
+
+; rdi: remaining
+; rax: 0 or 1
+rest_connected:
+    push r12
+    push rdi
+
+    cmp rdi, 0
+    je .return_1
+
+    mov rcx, 1
+    imul rcx, GRID_SIZE
+    cmp byte [rel visited + rcx], 1
+    je .return_0
+
+    mov rdi, 0
+    mov rsi, 0
+    mov rdx, 2
+    call can_link
+    
+    cmp rax, 0
+    je .return_0
+
+    inc qword [rel seen_stamp]
+
+    mov r8, 0 ; queue head
+    mov r9, 0 ; queue tail
+    mov r10, [rel head_x] ; x
+    mov r11, [rel head_y] ; y
+
+.queue_loop:
+    mov r12, 0 ; direction
+
+.for_direction:
+    mov rdi, r10
+    mov rsi, r11
+    mov rdx, r12
+    call can_link
+
+    cmp rax, 0
+    je .continue_for_direction
+
+    add rdi, [rel x_dir + r12 * 8]
+    add rsi, [rel y_dir + r12 * 8]
+    mov rdx, rsi
+    imul rdx, GRID_SIZE
+    add rdx, rdi
+
+    cmp byte [rel visited + rdx], 0
+    jne .continue_for_direction
+    
+    mov rcx, qword [rel seen_stamp]
+    cmp qword [rel seen + rdx * 8], rcx
+    je .continue_for_direction
+
+    mov qword [rel seen + rdx * 8], rcx
+    mov byte [rel queue_x + r9], dil
+    mov byte [rel queue_y + r9], sil
+    inc r9
+
+.continue_for_direction:
+    inc r12
+    cmp r12, 4
+    jl .for_direction
+
+    cmp r8, r9
+    je .exit_loop
+
+    movzx r10, byte [rel queue_x + r8]
+    movzx r11, byte [rel queue_y + r8]
+    inc r8
+
+    jmp .queue_loop
+
+.exit_loop:
+    pop rdi
+    push rdi
+
+    cmp r9, rdi
+    jne .return_0
+
+    mov rcx, 1
+    imul rcx, GRID_SIZE
+    mov rcx, qword [rel seen + rcx * 8]
+    cmp rcx, qword [rel seen_stamp]
+    je .return_1
+    jmp .return_0
+
+.return_0:
+    xor rax, rax
+    jmp .return
+
+.return_1:
+    mov rax, 1
+    jmp .return
+
+.return:
+    pop rdi
+    pop r12
     ret
 
 
